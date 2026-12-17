@@ -1,0 +1,2328 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>مافيا — إدارة الهوست 3D</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    :root {
+      --obsidian: #080808;
+      --obsidian-soft: #111113;
+      --panel: rgba(14, 14, 17, 0.84);
+      --chrome: #CDCBCA;
+      --chrome-dim: rgba(205, 203, 202, 0.16);
+      --chrome-border: rgba(205, 203, 202, 0.28);
+      --crimson: #D41514;
+      --crimson-glow: rgba(212, 21, 20, 0.45);
+      --crimson-dark: #7a0909;
+      --text-main: #f1f0ef;
+      --text-muted: #9e9b99;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      font-family: 'Cairo', system-ui, -apple-system, sans-serif;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: var(--obsidian);
+      color: var(--text-main);
+      overflow-x: hidden;
+    }
+
+    /* Three.js Canvas */
+    #bg-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 0;
+      display: block;
+    }
+
+    /* Vignette overlay for noir mafia atmosphere */
+    .vignette {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      background: radial-gradient(circle at 50% 40%, transparent 25%, rgba(8, 8, 8, 0.72) 76%, rgba(4, 4, 4, 0.96) 100%);
+      transition: background 0.8s ease;
+    }
+
+    body.mode-day .vignette {
+      background: radial-gradient(circle at 50% 25%, rgba(205, 203, 202, 0.08) 0%, rgba(8, 8, 8, 0.56) 70%, rgba(8, 8, 8, 0.9) 100%);
+    }
+
+    body.mode-night .vignette {
+      background: radial-gradient(circle at 50% 45%, rgba(212, 21, 20, 0.14) 0%, rgba(8, 8, 8, 0.78) 68%, rgba(3, 3, 3, 0.98) 100%);
+    }
+
+    /* Main Layout */
+    #app {
+      position: relative;
+      z-index: 2;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 76px 16px 40px;
+      perspective: 1200px;
+    }
+
+    /* Top Minimal Bar */
+    .topbar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 18px;
+      background: linear-gradient(180deg, rgba(8, 8, 8, 0.92), rgba(8, 8, 8, 0));
+      pointer-events: none;
+    }
+
+    .topbar > * {
+      pointer-events: auto;
+    }
+
+    .brand-mark {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 900;
+      letter-spacing: 1px;
+      color: var(--chrome);
+      font-size: 0.98rem;
+      text-transform: uppercase;
+    }
+
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      background: var(--crimson);
+      box-shadow: 0 0 12px var(--crimson);
+      transform: rotate(45deg);
+    }
+
+    .top-actions {
+      display: flex;
+      gap: 8px;
+    }
+
+    .icon-btn {
+      width: 42px;
+      height: 42px;
+      border-radius: 10px;
+      border: 1px solid var(--chrome-border);
+      background: linear-gradient(145deg, #1c1c20, #0c0c0e);
+      color: var(--chrome);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 4px 0 #050506, 0 8px 18px rgba(0, 0, 0, 0.65);
+      transition: transform 0.12s ease, border-color 0.2s ease, color 0.2s ease;
+    }
+
+    .icon-btn:active {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 #050506;
+    }
+
+    .icon-btn:hover {
+      border-color: var(--crimson);
+      color: #fff;
+    }
+
+    /* Screens */
+    .screen {
+      display: none;
+      width: 100%;
+      max-width: 540px;
+      background: var(--panel);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--chrome-border);
+      border-top: 2px solid var(--chrome);
+      border-radius: 20px;
+      padding: 26px 22px;
+      box-shadow:
+        0 30px 70px rgba(0, 0, 0, 0.85),
+        inset 0 1px 0 rgba(255, 255, 255, 0.12),
+        0 0 40px rgba(212, 21, 20, 0.08);
+      transform-style: preserve-3d;
+      animation: panelEnter 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+    }
+
+    .screen.active {
+      display: block;
+    }
+
+    .screen.hero-screen {
+      background: transparent;
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+      border: none;
+      box-shadow: none;
+      text-align: center;
+      padding-top: 6vh;
+    }
+
+    @keyframes panelEnter {
+      from {
+        opacity: 0;
+        transform: translateY(24px) rotateX(7deg) scale(0.97);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0) rotateX(0deg) scale(1);
+      }
+    }
+
+    /* Hero Title */
+    .hero-kicker {
+      display: inline-block;
+      color: var(--crimson);
+      font-size: 0.82rem;
+      font-weight: 800;
+      letter-spacing: 3px;
+      margin-bottom: 10px;
+      text-transform: uppercase;
+    }
+
+    .hero-title {
+      font-size: clamp(3.6rem, 12vw, 5.4rem);
+      font-weight: 900;
+      line-height: 1;
+      letter-spacing: -1px;
+      color: #f6f5f4;
+      text-shadow:
+        0 4px 0 #1f1f22,
+        0 8px 0 #0d0d0e,
+        0 18px 40px rgba(0, 0, 0, 0.9),
+        0 0 36px rgba(212, 21, 20, 0.4);
+      margin-bottom: 16px;
+    }
+
+    .hero-sub {
+      color: var(--chrome);
+      font-size: 1rem;
+      max-width: 380px;
+      margin: 0 auto 36px;
+      opacity: 0.86;
+      line-height: 1.7;
+    }
+
+    /* Typography inside panels */
+    .panel-header {
+      margin-bottom: 20px;
+      border-bottom: 1px solid var(--chrome-dim);
+      padding-bottom: 14px;
+    }
+
+    .panel-title {
+      font-size: 1.45rem;
+      font-weight: 900;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .panel-title::before {
+      content: '';
+      width: 5px;
+      height: 22px;
+      background: var(--crimson);
+      box-shadow: 0 0 10px var(--crimson);
+      border-radius: 2px;
+      display: inline-block;
+    }
+
+    .panel-desc {
+      margin-top: 6px;
+      font-size: 0.9rem;
+      color: var(--text-muted);
+      line-height: 1.6;
+    }
+
+    /* 3D Buttons */
+    .btn {
+      width: 100%;
+      border: none;
+      cursor: pointer;
+      font-weight: 800;
+      font-size: 1rem;
+      padding: 14px 20px;
+      border-radius: 12px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      transition: transform 0.1s ease, box-shadow 0.1s ease, filter 0.2s ease;
+      position: relative;
+      letter-spacing: 0.2px;
+    }
+
+    .btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+      filter: grayscale(1);
+    }
+
+    .btn-primary {
+      background: linear-gradient(180deg, #e5201f 0%, #b5100f 100%);
+      color: #ffffff;
+      border-top: 1px solid rgba(255, 160, 160, 0.55);
+      box-shadow:
+        0 6px 0 var(--crimson-dark),
+        0 12px 28px rgba(212, 21, 20, 0.42);
+    }
+
+    .btn-primary:not(:disabled):hover {
+      filter: brightness(1.08);
+    }
+
+    .btn-primary:not(:disabled):active {
+      transform: translateY(5px);
+      box-shadow:
+        0 1px 0 var(--crimson-dark),
+        0 4px 12px rgba(212, 21, 20, 0.35);
+    }
+
+    .btn-secondary {
+      background: linear-gradient(180deg, #27272b 0%, #151518 100%);
+      color: var(--chrome);
+      border: 1px solid var(--chrome-border);
+      border-top: 1px solid rgba(255, 255, 255, 0.25);
+      box-shadow:
+        0 5px 0 #070708,
+        0 10px 20px rgba(0, 0, 0, 0.65);
+    }
+
+    .btn-secondary:not(:disabled):active {
+      transform: translateY(4px);
+      box-shadow: 0 1px 0 #070708;
+    }
+
+    .btn-ghost {
+      background: transparent;
+      color: var(--text-muted);
+      border: 1px solid var(--chrome-dim);
+      padding: 10px 14px;
+      font-size: 0.9rem;
+    }
+
+    .btn-ghost:hover {
+      color: #fff;
+      border-color: var(--chrome-border);
+    }
+
+    .btn-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-top: 14px;
+    }
+
+    .stack {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    /* Form Controls */
+    .field {
+      margin-bottom: 16px;
+    }
+
+    .field label {
+      display: block;
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: var(--chrome);
+      margin-bottom: 8px;
+    }
+
+    input[type="text"], input[type="number"] {
+      width: 100%;
+      background: #0b0b0d;
+      border: 1px solid var(--chrome-border);
+      border-radius: 10px;
+      color: #fff;
+      padding: 12px 14px;
+      font-size: 1rem;
+      font-weight: 600;
+      outline: none;
+      box-shadow: inset 0 3px 8px rgba(0, 0, 0, 0.7);
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    input[type="text"]:focus, input[type="number"]:focus {
+      border-color: var(--crimson);
+      box-shadow: inset 0 3px 8px rgba(0, 0, 0, 0.7), 0 0 0 3px rgba(212, 21, 20, 0.22);
+    }
+
+    /* Counter Rows (Roles) */
+    .role-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 14px;
+      background: linear-gradient(145deg, #161619, #0e0e10);
+      border: 1px solid var(--chrome-dim);
+      border-radius: 12px;
+      margin-bottom: 10px;
+    }
+
+    .role-info-wrap {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .role-svg-box {
+      width: 36px;
+      height: 36px;
+      border-radius: 9px;
+      background: rgba(205, 203, 202, 0.06);
+      border: 1px solid var(--chrome-dim);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--chrome);
+      flex-shrink: 0;
+    }
+
+    .role-row.mafia-role .role-svg-box {
+      background: rgba(212, 21, 20, 0.14);
+      border-color: rgba(212, 21, 20, 0.45);
+      color: var(--crimson);
+    }
+
+    .role-info {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .role-name {
+      font-weight: 800;
+      font-size: 0.98rem;
+      color: #fff;
+    }
+
+    .role-meta {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    .role-row.mafia-role {
+      border-right: 3px solid var(--crimson);
+    }
+
+    .counter {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .counter-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      border: 1px solid var(--chrome-border);
+      background: linear-gradient(180deg, #252529, #131316);
+      color: #fff;
+      font-size: 1.2rem;
+      font-weight: 900;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 3px 0 #050506;
+    }
+
+    .counter-btn:active:not(:disabled) {
+      transform: translateY(2px);
+      box-shadow: 0 1px 0 #050506;
+    }
+
+    .counter-btn:disabled {
+      opacity: 0.28;
+      cursor: not-allowed;
+    }
+
+    .counter-val {
+      min-width: 24px;
+      text-align: center;
+      font-weight: 900;
+      font-size: 1.05rem;
+    }
+
+    .balance-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 14px;
+      border-radius: 10px;
+      background: #0c0c0e;
+      border: 1px solid var(--chrome-dim);
+      font-size: 0.88rem;
+      font-weight: 700;
+      margin: 12px 0;
+    }
+
+    .balance-bar.ok {
+      border-color: rgba(205, 203, 202, 0.55);
+      color: #fff;
+    }
+
+    .balance-bar.err {
+      border-color: var(--crimson);
+      color: #ff6b6a;
+    }
+
+    /* Switch / Checkbox row */
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 14px;
+      background: #0d0d10;
+      border: 1px solid var(--chrome-dim);
+      border-radius: 12px;
+      margin-bottom: 14px;
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: var(--chrome);
+      cursor: pointer;
+    }
+
+    .toggle-row input[type="checkbox"] {
+      width: 20px;
+      height: 20px;
+      accent-color: var(--crimson);
+      cursor: pointer;
+    }
+
+    /* Player chips */
+    .players-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 240px;
+      overflow-y: auto;
+      margin: 12px 0;
+      padding-left: 4px;
+    }
+
+    .player-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      background: #121215;
+      border: 1px solid var(--chrome-dim);
+      border-radius: 10px;
+      font-weight: 700;
+    }
+
+    .player-item button {
+      background: transparent;
+      border: none;
+      color: var(--crimson);
+      cursor: pointer;
+      font-weight: 800;
+      font-size: 0.85rem;
+    }
+
+    /* Host Wheel */
+    .wheel-stage {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin: 16px 0;
+    }
+
+    .wheel-display {
+      width: 100%;
+      padding: 26px 16px;
+      background: radial-gradient(circle at center, #1b1111, #09090b);
+      border: 2px solid var(--crimson);
+      border-radius: 16px;
+      text-align: center;
+      font-size: 1.9rem;
+      font-weight: 900;
+      color: #fff;
+      box-shadow: 0 0 30px rgba(212, 21, 20, 0.25), inset 0 0 20px rgba(0, 0, 0, 0.8);
+      margin-bottom: 14px;
+      min-height: 92px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .host-pick-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    /* 3D Role Card Flip */
+    .card-stage {
+      perspective: 1200px;
+      margin: 18px auto;
+      width: 100%;
+      max-width: 300px;
+      height: 360px;
+    }
+
+    .role-card-3d {
+      width: 100%;
+      height: 100%;
+      position: relative;
+      transform-style: preserve-3d;
+      transition: transform 0.7s cubic-bezier(0.2, 0.85, 0.2, 1);
+      cursor: pointer;
+    }
+
+    .role-card-3d.flipped {
+      transform: rotateY(180deg);
+    }
+
+    .card-face {
+      position: absolute;
+      inset: 0;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      border-radius: 18px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      text-align: center;
+      border: 2px solid var(--chrome-border);
+      box-shadow: 0 24px 50px rgba(0, 0, 0, 0.85);
+    }
+
+    .card-front {
+      background:
+        repeating-linear-gradient(45deg, rgba(255,255,255,0.02) 0 2px, transparent 2px 10px),
+        linear-gradient(160deg, #1b1b1f 0%, #09090b 100%);
+    }
+
+    .card-front .seal {
+      width: 82px;
+      height: 82px;
+      border-radius: 50%;
+      border: 2px solid var(--crimson);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 18px;
+      box-shadow: 0 0 26px rgba(212, 21, 20, 0.35), inset 0 0 14px rgba(212, 21, 20, 0.2);
+    }
+
+    .card-back {
+      transform: rotateY(180deg);
+      background: linear-gradient(160deg, #19191d 0%, #0a0a0c 100%);
+      border-color: var(--chrome);
+    }
+
+    .card-back.is-mafia {
+      background: linear-gradient(160deg, #2b0b0b 0%, #0c0404 100%);
+      border-color: var(--crimson);
+      box-shadow: 0 0 40px rgba(212, 21, 20, 0.45);
+    }
+
+    .card-role-badge {
+      font-size: 0.78rem;
+      letter-spacing: 2px;
+      color: var(--chrome);
+      margin-bottom: 10px;
+      font-weight: 700;
+    }
+
+    .card-role-title {
+      font-size: 2rem;
+      font-weight: 900;
+      margin-bottom: 10px;
+      color: #fff;
+    }
+
+    .card-role-desc {
+      font-size: 0.9rem;
+      color: var(--text-muted);
+      line-height: 1.6;
+    }
+
+    .card-countdown {
+      margin-top: 20px;
+      font-size: 0.9rem;
+      font-weight: 900;
+      color: var(--crimson);
+      background: rgba(212, 21, 20, 0.14);
+      border: 1px solid rgba(212, 21, 20, 0.4);
+      padding: 4px 16px;
+      border-radius: 99px;
+    }
+
+    /* Seating / Alive grid */
+    .seat-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin: 14px 0;
+    }
+
+    .seat-card {
+      background: linear-gradient(145deg, #18181c, #0e0e11);
+      border: 1px solid var(--chrome-border);
+      border-radius: 12px;
+      padding: 12px;
+      text-align: center;
+      cursor: pointer;
+      box-shadow: 0 4px 0 #050506;
+      transition: transform 0.12s ease, border-color 0.2s ease;
+    }
+
+    .seat-card:hover:not(.dead):not(.locked) {
+      border-color: var(--crimson);
+    }
+
+    .seat-card:active:not(.dead):not(.locked) {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 #050506;
+    }
+
+    .seat-card.selected {
+      border-color: var(--crimson);
+      background: linear-gradient(145deg, #321010, #160707);
+      box-shadow: 0 0 18px rgba(212, 21, 20, 0.35);
+    }
+
+    .seat-card.dead {
+      opacity: 0.35;
+      text-decoration: line-through;
+      cursor: not-allowed;
+    }
+
+    .seat-card.locked {
+      opacity: 0.45;
+      cursor: not-allowed;
+      border-style: dashed;
+    }
+
+    .seat-name {
+      font-weight: 800;
+      font-size: 0.98rem;
+      color: #fff;
+    }
+
+    .seat-tag {
+      display: inline-block;
+      margin-top: 4px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: var(--chrome);
+      background: rgba(255, 255, 255, 0.06);
+      padding: 2px 8px;
+      border-radius: 99px;
+    }
+
+    .seat-tag.danger {
+      color: #ff6b6a;
+      background: rgba(212, 21, 20, 0.18);
+    }
+
+    /* Timer */
+    .timer-box {
+      background: #0a0a0c;
+      border: 1px solid var(--chrome-border);
+      border-radius: 14px;
+      padding: 16px;
+      text-align: center;
+      margin: 14px 0;
+    }
+
+    .timer-digits {
+      font-size: 2.8rem;
+      font-weight: 900;
+      font-variant-numeric: tabular-nums;
+      color: #fff;
+      text-shadow: 0 0 18px rgba(212, 21, 20, 0.3);
+    }
+
+    /* Vote Row */
+    .vote-quota {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 14px;
+      background: #0b0b0d;
+      border: 1px solid var(--crimson);
+      border-radius: 10px;
+      font-size: 0.9rem;
+      font-weight: 800;
+      margin-bottom: 12px;
+    }
+
+    .vote-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 12px;
+      background: #121216;
+      border: 1px solid var(--chrome-dim);
+      border-radius: 10px;
+      margin-bottom: 8px;
+    }
+
+    /* Eye Close Overlay */
+    #eye-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: #020203;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+    }
+
+    #eye-overlay.active {
+      display: flex;
+      animation: eyeFade 1.5s ease forwards;
+    }
+
+    @keyframes eyeFade {
+      0% { opacity: 0; }
+      25% { opacity: 1; }
+      75% { opacity: 1; }
+      100% { opacity: 0; }
+    }
+
+    /* Modal (Master View / Alerts) */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: rgba(0, 0, 0, 0.82);
+      backdrop-filter: blur(8px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-box {
+      width: 100%;
+      max-width: 460px;
+      background: #111114;
+      border: 1px solid var(--chrome-border);
+      border-top: 2px solid var(--crimson);
+      border-radius: 18px;
+      padding: 22px;
+      max-height: 85vh;
+      overflow-y: auto;
+      box-shadow: 0 30px 70px rgba(0, 0, 0, 0.9);
+    }
+
+    .master-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--chrome-dim);
+      font-size: 0.92rem;
+    }
+
+    .alert-inline {
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: rgba(212, 21, 20, 0.14);
+      border: 1px solid var(--crimson);
+      color: #ffd0cf;
+      font-size: 0.88rem;
+      font-weight: 700;
+      margin: 10px 0;
+      text-align: center;
+    }
+
+    .report-box {
+      background: linear-gradient(145deg, #1b1111, #0d0a0a);
+      border: 1px solid var(--crimson);
+      border-radius: 14px;
+      padding: 18px;
+      margin: 14px 0;
+      line-height: 1.8;
+      font-size: 1rem;
+      font-weight: 700;
+      text-align: center;
+    }
+
+    .hidden { display: none !important; }
+    .mt-2 { margin-top: 10px; }
+    .mt-3 { margin-top: 16px; }
+    .text-center { text-align: center; }
+  </style>
+</head>
+<body>
+  <canvas id="bg-canvas"></canvas>
+  <div class="vignette"></div>
+
+  <div class="topbar">
+    <div class="brand-mark">
+      <span class="brand-dot"></span>
+      <span>MAFIA</span>
+    </div>
+    <div class="top-actions">
+      <button class="icon-btn" id="btn-master" title="لوحة الهوست السرية">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/>
+          <circle cx="12" cy="12" r="3"/>
+        </svg>
+      </button>
+      <button class="icon-btn" id="btn-sound" title="الصوت">
+        <svg id="sound-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+          <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+          <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <div id="eye-overlay">
+    <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#d41514" stroke-width="1.8">
+      <path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.77 21.77 0 0 1 5.06-5.94"/>
+      <path d="M1 1l22 22"/>
+    </svg>
+    <div style="margin-top:16px;font-weight:900;font-size:1.3rem;color:#cdcbca;">الجميع يغمض عينيه</div>
+  </div>
+
+  <main id="app">
+    <!-- 1. Hero Screen -->
+    <section id="screen-hero" class="screen hero-screen active">
+      <div class="hero-kicker">EDITION 3D</div>
+      <h1 class="hero-title">مافيا</h1>
+      <p class="hero-sub">جلسة تحقيق وخداع تديرها من جهاز واحد. كل دور محسوب، وكل صوت يغير مجرى الليلة.</p>
+      <div class="stack" style="max-width:300px;margin:0 auto;">
+        <button class="btn btn-primary" id="btn-start">ابدأ اللعبة</button>
+        <button class="btn btn-secondary hidden" id="btn-resume">استكمال الجلسة المحفوظة</button>
+      </div>
+    </section>
+
+    <!-- 2. Setup Players & Roles -->
+    <section id="screen-setup" class="screen">
+      <div class="panel-header">
+        <h2 class="panel-title">إعداد الجلسة والأدوار</h2>
+        <p class="panel-desc">حدد العدد الكلي شامل الهوست. سيتم استثناء الهوست تلقائيا من كروت اللعب.</p>
+      </div>
+
+      <div class="field">
+        <label for="input-total">العدد الكلي للمشاركين (من 5 إلى 18)</label>
+        <input type="number" id="input-total" min="5" max="18" value="7" />
+      </div>
+
+      <div id="roles-container"></div>
+
+      <div id="balance-indicator" class="balance-bar ok">
+        <span>مجموع الكروت المطلوبة</span>
+        <span id="balance-text">6 / 6</span>
+      </div>
+
+      <label class="toggle-row">
+        <span>الليلة الأولى للتعارف فقط (بدون اغتيال)</span>
+        <input type="checkbox" id="chk-first-night-intro" checked />
+      </label>
+
+      <div id="setup-error" class="alert-inline hidden"></div>
+
+      <button class="btn btn-primary" id="btn-to-names">متابعة لكتابة الأسماء</button>
+    </section>
+
+    <!-- 3. Names -->
+    <section id="screen-names" class="screen">
+      <div class="panel-header">
+        <h2 class="panel-title">تسجيل الأسماء</h2>
+        <p class="panel-desc">أضف أسماء جميع المشاركين (<span id="names-count">0</span> / <span id="names-target">7</span>)</p>
+      </div>
+
+      <div style="display:flex;gap:8px;">
+        <input type="text" id="input-name" placeholder="اكتب الاسم هنا" maxlength="20" />
+        <button class="btn btn-secondary" id="btn-add-name" style="width:auto;padding:0 20px;">إضافة</button>
+      </div>
+
+      <div class="players-list" id="players-list"></div>
+
+      <div id="names-error" class="alert-inline hidden"></div>
+
+      <div class="btn-row">
+        <button class="btn btn-secondary" id="btn-back-setup">رجوع</button>
+        <button class="btn btn-primary" id="btn-to-host" disabled>اختيار الهوست</button>
+      </div>
+    </section>
+
+    <!-- 4. Choose Host -->
+    <section id="screen-host" class="screen">
+      <div class="panel-header">
+        <h2 class="panel-title">تحديد الهوست</h2>
+        <p class="panel-desc">الهوست يدير الليل والنهار ويستثنى من كروت اللعب.</p>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn btn-primary" id="btn-host-random">اختيار عشوائي</button>
+        <button class="btn btn-secondary" id="btn-host-manual">اختيار يدوي</button>
+      </div>
+
+      <div id="host-wheel-area" class="wheel-stage hidden">
+        <div class="wheel-display" id="wheel-name">جاهز</div>
+        <button class="btn btn-primary" id="btn-spin-wheel">تدوير الاختيار</button>
+      </div>
+
+      <div id="host-manual-area" class="host-pick-grid hidden"></div>
+
+      <div id="host-confirmed" class="alert-inline hidden" style="border-color:var(--chrome);color:#fff;background:rgba(205,203,202,0.1);"></div>
+
+      <button class="btn btn-primary mt-3 hidden" id="btn-to-deal">الانتقال لتوزيع الكروت</button>
+    </section>
+
+    <!-- 5. Deal Cards -->
+    <section id="screen-deal" class="screen">
+      <div class="panel-header">
+        <h2 class="panel-title">توزيع الأوراق</h2>
+        <p class="panel-desc" id="deal-subtitle">اضغط لخلط وتوزيع الكروت عشوائيا على اللاعبين.</p>
+      </div>
+
+      <div id="deal-intro" class="text-center">
+        <p style="color:var(--text-muted);margin:20px 0 26px;">الهوست: <strong id="deal-host-name" style="color:#fff;"></strong> — لا يأخذ كرت لعب.</p>
+        <button class="btn btn-primary" id="btn-shuffle-deal">خلط وتوزيع الأوراق</button>
+      </div>
+
+      <div id="deal-barrier" class="hidden text-center" style="padding:20px 0;">
+        <div style="color:var(--text-muted);font-size:0.9rem;">سلم الجهاز إلى</div>
+        <div id="barrier-player-name" style="font-size:2.1rem;font-weight:900;margin:12px 0 24px;color:#fff;"></div>
+        <button class="btn btn-primary" id="btn-show-card">أنا مستعد — اعرض كرتي</button>
+      </div>
+
+      <div id="deal-card-area" class="hidden text-center">
+        <div style="font-weight:900;font-size:1.25rem;color:var(--chrome);" id="card-owner-name"></div>
+        <div class="card-stage">
+          <div class="role-card-3d" id="role-card-3d">
+            <div class="card-face card-front">
+              <div class="seal">
+                <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#d41514" stroke-width="2">
+                  <path d="M12 2L4 6v6c0 5.5 3.4 9.7 8 11 4.6-1.3 8-5.5 8-11V6l-8-4z"/>
+                </svg>
+              </div>
+              <div style="font-weight:900;font-size:1.2rem;color:#fff;">اضغط لكشف الدور</div>
+              <div style="color:var(--text-muted);font-size:0.85rem;margin-top:8px;">سيغلق تلقائيا بعد 5 ثوان</div>
+            </div>
+            <div class="card-face card-back" id="card-back-face">
+              <div class="card-role-badge" id="card-role-team">الفريق</div>
+              <div class="card-role-title" id="card-role-title">مواطن</div>
+              <div class="card-role-desc" id="card-role-desc"></div>
+              <div class="card-countdown" id="card-countdown">5</div>
+            </div>
+          </div>
+        </div>
+        <button class="btn btn-primary hidden" id="btn-next-player">الشخص التالي</button>
+      </div>
+
+      <div id="deal-done" class="hidden text-center" style="padding:18px 0;">
+        <p style="font-size:1.1rem;font-weight:800;margin-bottom:20px;">تم توزيع جميع الكروت بنجاح.</p>
+        <button class="btn btn-primary" id="btn-start-night1">ابدأ الليلة الأولى</button>
+      </div>
+    </section>
+
+    <!-- 6. Day / Discussion Screen -->
+    <section id="screen-day" class="screen">
+      <div class="panel-header">
+        <h2 class="panel-title" id="day-title">النهار</h2>
+        <p class="panel-desc" id="day-desc">اضغط على اسم أي لاعب لبدء مؤقت الحديث (دقيقة ونصف).</p>
+      </div>
+
+      <div id="morning-report" class="report-box hidden"></div>
+
+      <div class="seat-grid" id="day-seats"></div>
+
+      <div id="talk-timer-box" class="timer-box hidden">
+        <div style="font-size:0.9rem;color:var(--chrome);font-weight:700;">المتحدث: <span id="speaker-name"></span></div>
+        <div class="timer-digits" id="talk-digits">01:30</div>
+        <div class="btn-row">
+          <button class="btn btn-secondary" id="btn-talk-toggle">إيقاف / تشغيل</button>
+          <button class="btn btn-secondary" id="btn-talk-reset">إعادة</button>
+        </div>
+      </div>
+
+      <div class="btn-row mt-3">
+        <button class="btn btn-primary" id="btn-open-night">أغمضوا أعينكم (الليل)</button>
+        <button class="btn btn-secondary" id="btn-open-vote">فتح التصويت</button>
+      </div>
+    </section>
+
+    <!-- 7. Night Action Screen -->
+    <section id="screen-night" class="screen">
+      <div class="panel-header">
+        <h2 class="panel-title" id="night-title">الليل</h2>
+        <p class="panel-desc" id="night-step-desc"></p>
+      </div>
+
+      <div id="night-intro-notice" class="report-box hidden">
+        ليلة تعارف فقط: المافيا تفتح أعينها للتعرف على بعضها دون اغتيال.
+      </div>
+
+      <div id="night-result-box" class="alert-inline hidden"></div>
+
+      <div class="seat-grid" id="night-seats"></div>
+
+      <div class="btn-row mt-3">
+        <button class="btn btn-secondary" id="btn-night-undo">تراجع</button>
+        <button class="btn btn-primary" id="btn-night-next">التالي</button>
+      </div>
+    </section>
+
+    <!-- 8. Voting Screen -->
+    <section id="screen-vote" class="screen">
+      <div class="panel-header">
+        <h2 class="panel-title">التصويت</h2>
+        <p class="panel-desc">إجمالي الأصوات مقيد تلقائيا بعدد اللاعبين الأحياء.</p>
+      </div>
+
+      <div class="vote-quota">
+        <span>الأصوات المستخدمة</span>
+        <span id="vote-quota-text">0 / 0</span>
+      </div>
+
+      <div id="vote-list"></div>
+
+      <div id="vote-error" class="alert-inline hidden"></div>
+
+      <div id="defense-box" class="timer-box hidden">
+        <div style="font-size:0.9rem;color:var(--chrome);font-weight:700;">فترة التبرير: <span id="defense-name"></span></div>
+        <div class="timer-digits" id="defense-digits">02:00</div>
+        <div class="btn-row">
+          <button class="btn btn-secondary" id="btn-def-toggle">إيقاف / تشغيل</button>
+          <button class="btn btn-primary" id="btn-execute">تأكيد الطرد</button>
+        </div>
+        <button class="btn btn-ghost mt-2" id="btn-pardon" style="width:100%;">إبقاء اللاعب والانتقال لليل</button>
+      </div>
+
+      <div id="tie-box" class="alert-inline hidden"></div>
+
+      <div class="btn-row mt-3" id="vote-actions">
+        <button class="btn btn-secondary" id="btn-vote-cancel">رجوع</button>
+        <button class="btn btn-primary" id="btn-vote-tally">فرز الأصوات</button>
+      </div>
+    </section>
+
+    <!-- 9. Game Over & Leaderboard -->
+    <section id="screen-end" class="screen">
+      <div class="panel-header">
+        <h2 class="panel-title" id="end-winner-title">انتهت الجولة</h2>
+        <p class="panel-desc" id="end-winner-desc"></p>
+      </div>
+
+      <div id="end-leaderboard"></div>
+
+      <div class="btn-row mt-3">
+        <button class="btn btn-primary" id="btn-new-round">جولة جديدة بنفس اللاعبين</button>
+        <button class="btn btn-secondary" id="btn-reset-all">إعادة تعيين كاملة</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- Master Host Modal -->
+  <div class="modal-backdrop" id="master-modal">
+    <div class="modal-box">
+      <div class="panel-header" style="display:flex;justify-content:space-between;align-items:center;">
+        <h3 class="panel-title" style="font-size:1.15rem;">لوحة الهوست السرية</h3>
+        <button class="btn btn-ghost" id="btn-close-master" style="width:auto;padding:6px 12px;">إغلاق</button>
+      </div>
+      <div id="master-list"></div>
+    </div>
+  </div>
+
+  <!-- Custom Alert Modal (No native alert) -->
+  <div class="modal-backdrop" id="alert-modal">
+    <div class="modal-box" style="max-width:360px;text-align:center;">
+      <h3 class="panel-title" style="justify-content:center;margin-bottom:12px;" id="alert-modal-title">تنبيه</h3>
+      <p id="alert-modal-body" style="color:var(--chrome);font-size:0.95rem;margin-bottom:20px;line-height:1.6;"></p>
+      <button class="btn btn-primary" id="btn-close-alert">موافق</button>
+    </div>
+  </div>
+
+  <script>
+    /* =========================================
+       THREE.JS 3D CINEMATIC MAFIA BACKGROUND
+       ========================================= */
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0x080808, 0.055);
+
+    const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(0, 3.2, 8.8);
+    camera.lookAt(0, 0.3, 0);
+
+    const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('bg-canvas'), antialias: true, alpha: false });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setClearColor(0x080808, 1);
+
+    // Lights
+    const ambientLight = new THREE.AmbientLight(0xcdcbca, 0.35);
+    scene.add(ambientLight);
+
+    const redSpot = new THREE.PointLight(0xd41514, 3.5, 22);
+    redSpot.position.set(-4.5, 4.5, 2.5);
+    scene.add(redSpot);
+
+    const silverSpot = new THREE.PointLight(0xcdcbca, 2.2, 24);
+    silverSpot.position.set(4.5, 5, 3);
+    scene.add(silverSpot);
+
+    // Mafia Round Table (obsidian disc with crimson neon rim)
+    const tableGroup = new THREE.Group();
+    const tableGeo = new THREE.CylinderGeometry(3.2, 3.5, 0.35, 64);
+    const tableMat = new THREE.MeshStandardMaterial({
+      color: 0x0e0e11,
+      metalness: 0.78,
+      roughness: 0.25
+    });
+    const tableMesh = new THREE.Mesh(tableGeo, tableMat);
+    tableMesh.position.y = -0.7;
+    tableGroup.add(tableMesh);
+
+    const rimGeo = new THREE.TorusGeometry(3.22, 0.045, 16, 100);
+    const rimMat = new THREE.MeshBasicMaterial({ color: 0xd41514 });
+    const rimMesh = new THREE.Mesh(rimGeo, rimMat);
+    rimMesh.rotation.x = Math.PI / 2;
+    rimMesh.position.y = -0.52;
+    tableGroup.add(rimMesh);
+
+    const innerRingGeo = new THREE.TorusGeometry(2.1, 0.015, 12, 80);
+    const innerRingMat = new THREE.MeshBasicMaterial({ color: 0xcdcbca, transparent: true, opacity: 0.35 });
+    const innerRing = new THREE.Mesh(innerRingGeo, innerRingMat);
+    innerRing.rotation.x = Math.PI / 2;
+    innerRing.position.y = -0.51;
+    tableGroup.add(innerRing);
+
+    scene.add(tableGroup);
+
+    // Floating 3D Mafia Cards around the table (8 cards)
+    const floatingCards = [];
+    const cardGeo = new THREE.BoxGeometry(0.68, 1.05, 0.03);
+    for (let i = 0; i < 8; i++) {
+      const mat = new THREE.MeshStandardMaterial({
+        color: i % 3 === 0 ? 0x2a0808 : 0x16161a,
+        metalness: 0.65,
+        roughness: 0.3,
+        emissive: i % 3 === 0 ? 0x450606 : 0x09090b,
+        emissiveIntensity: 0.5
+      });
+      const card = new THREE.Mesh(cardGeo, mat);
+      const angle = (i / 8) * Math.PI * 2;
+      card.userData = {
+        angle,
+        radius: 3.1 + (i % 2) * 0.55,
+        height: 0.35 + (i % 3) * 0.42,
+        speed: 0.14 + (i % 3) * 0.03,
+        phase: i * 1.1
+      };
+      scene.add(card);
+      floatingCards.push(card);
+    }
+
+    // Center crystal emblem (Octahedron)
+    const emblemGeo = new THREE.OctahedronGeometry(0.68, 0);
+    const emblemMat = new THREE.MeshStandardMaterial({
+      color: 0x19191d,
+      metalness: 0.9,
+      roughness: 0.12,
+      emissive: 0xd41514,
+      emissiveIntensity: 0.25
+    });
+    const emblem = new THREE.Mesh(emblemGeo, emblemMat);
+    emblem.position.set(0, 0.45, 0);
+    scene.add(emblem);
+
+    // Smoke / Dust Particles
+    const particleCount = 160;
+    const pGeo = new THREE.BufferGeometry();
+    const pPos = new Float32Array(particleCount * 3);
+    for (let i = 0; i < particleCount; i++) {
+      pPos[i * 3] = (Math.random() - 0.5) * 18;
+      pPos[i * 3 + 1] = (Math.random() - 0.5) * 9;
+      pPos[i * 3 + 2] = (Math.random() - 0.5) * 16;
+    }
+    pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+    const pMat = new THREE.PointsMaterial({ color: 0xcdcbca, size: 0.04, transparent: true, opacity: 0.35 });
+    const particles = new THREE.Points(pGeo, pMat);
+    scene.add(particles);
+
+    let targetCamY = 3.2;
+    let targetRedIntensity = 3.5;
+    let targetRimColor = new THREE.Color(0xd41514);
+
+    function setSceneMood(mood) {
+      document.body.classList.remove('mode-day', 'mode-night');
+      if (mood === 'night') {
+        document.body.classList.add('mode-night');
+        targetCamY = 2.4;
+        targetRedIntensity = 5.5;
+        targetRimColor.setHex(0xd41514);
+        scene.fog.density = 0.07;
+      } else if (mood === 'day') {
+        document.body.classList.add('mode-day');
+        targetCamY = 3.8;
+        targetRedIntensity = 1.6;
+        targetRimColor.setHex(0xcdcbca);
+        scene.fog.density = 0.04;
+      } else {
+        targetCamY = 3.2;
+        targetRedIntensity = 3.5;
+        targetRimColor.setHex(0xd41514);
+        scene.fog.density = 0.055;
+      }
+    }
+
+    const clock = new THREE.Clock();
+    function animate3D() {
+      requestAnimationFrame(animate3D);
+      const t = clock.getElapsedTime();
+
+      camera.position.x = Math.sin(t * 0.16) * 0.9;
+      camera.position.y += (targetCamY - camera.position.y) * 0.04;
+      camera.lookAt(0, 0.25, 0);
+
+      redSpot.intensity += (targetRedIntensity - redSpot.intensity) * 0.05;
+      rimMat.color.lerp(targetRimColor, 0.05);
+
+      emblem.rotation.y = t * 0.45;
+      emblem.position.y = 0.55 + Math.sin(t * 1.4) * 0.14;
+
+      floatingCards.forEach(c => {
+        const d = c.userData;
+        const a = d.angle + t * d.speed;
+        c.position.set(
+          Math.cos(a) * d.radius,
+          d.height + Math.sin(t * 1.3 + d.phase) * 0.18,
+          Math.sin(a) * d.radius
+        );
+        c.lookAt(0, d.height, 0);
+        c.rotation.z = Math.sin(t * 0.9 + d.phase) * 0.1;
+      });
+
+      particles.rotation.y = t * 0.02;
+      renderer.render(scene, camera);
+    }
+    animate3D();
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    /* =========================================
+       SOUND ENGINE (Web Audio API)
+       ========================================= */
+    let soundEnabled = true;
+    let audioCtx = null;
+
+    function playTone(freq, duration = 0.08, type = 'sine', vol = 0.07) {
+      if (!soundEnabled) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+      } catch (e) {}
+    }
+
+    const sfx = {
+      click: () => playTone(260, 0.06, 'triangle', 0.06),
+      flip: () => playTone(420, 0.14, 'sine', 0.08),
+      alert: () => playTone(160, 0.25, 'sawtooth', 0.07),
+      tick: () => playTone(880, 0.03, 'square', 0.02)
+    };
+
+    document.getElementById('btn-sound').addEventListener('click', () => {
+      soundEnabled = !soundEnabled;
+      document.getElementById('btn-sound').style.opacity = soundEnabled ? '1' : '0.45';
+    });
+
+    /* Custom Alert Modal */
+    function showAlert(title, message) {
+      document.getElementById('alert-modal-title').textContent = title;
+      document.getElementById('alert-modal-body').textContent = message;
+      document.getElementById('alert-modal').classList.add('open');
+    }
+    document.getElementById('btn-close-alert').addEventListener('click', () => {
+      document.getElementById('alert-modal').classList.remove('open');
+    });
+
+    /* =========================================
+       GAME DATA & STATE (SVG ICONS ONLY)
+       ========================================= */
+    const STORAGE_KEY = 'mafia_3d_state_v3';
+
+    const ROLE_DEFS = {
+      mafia_boss: {
+        name: 'رئيس المافيا', team: 'mafia',
+        desc: 'يقود المافيا في اختيار الضحية كل ليلة.',
+        svg: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 18l3-10 5 5 2-7 2 7 5-5 3 10H2z"/></svg>'
+      },
+      mafia: {
+        name: 'مافيا', team: 'mafia',
+        desc: 'يتعاون مع المافيا لإسقاط المواطنين دون أن ينكشف.',
+        svg: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><line x1="12" y1="3" x2="12" y2="7"/><line x1="12" y1="17" x2="12" y2="21"/><line x1="3" y1="12" x2="7" y2="12"/><line x1="17" y1="12" x2="21" y2="12"/></svg>'
+      },
+      mafia_silencer: {
+        name: 'مافيا التسكيت', team: 'mafia',
+        desc: 'يمنع لاعبا واحدا من الحديث في النهار التالي.',
+        svg: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><line x1="3" y1="3" x2="21" y2="21"/></svg>'
+      },
+      doctor: {
+        name: 'طبيب', team: 'town',
+        desc: 'يحمي لاعبا كل ليلة. يحمي نفسه مرة واحدة فقط ولا يكرر نفس الشخص ليلتين متتاليتين.',
+        svg: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M2 12h20"/></svg>'
+      },
+      detective: {
+        name: 'محقق', team: 'town',
+        desc: 'يفحص لاعبا كل ليلة: أي فرد من المافيا يظهر مافيا، والجوكر والباقي يظهر كمواطن عادي.',
+        svg: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>'
+      },
+      joker: {
+        name: 'جوكر', team: 'joker',
+        desc: 'يفوز فورا إذا أقنع اللاعبين بطرده بالتصويت في النهار.',
+        svg: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15 9 22 9 16 14 18 21 12 17 6 21 8 14 2 9 9 9"/></svg>'
+      },
+      citizen: {
+        name: 'مواطن', team: 'town',
+        desc: 'يحاول كشف المافيا عبر النقاش والتصويت في النهار.',
+        svg: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>'
+      }
+    };
+
+    const defaultState = () => ({
+      screen: 'screen-hero',
+      totalCount: 7,
+      firstNightIntro: true,
+      roleCounts: {
+        mafia_boss: 1,
+        mafia: 1,
+        mafia_silencer: 0,
+        doctor: 1,
+        detective: 1,
+        joker: 0,
+        citizen: 2
+      },
+      names: [],
+      hostName: null,
+      players: [],
+      scores: {},
+      dealIndex: 0,
+      round: 1,
+      doctorSelfUsed: false,
+      doctorLastTarget: null,
+      lastReport: '',
+      nightSteps: [],
+      nightStepIdx: 0,
+      nightChoices: { kill: null, silence: null, protect: null, inspect: null },
+      votes: {},
+      winnerInfo: null
+    });
+
+    let state = defaultState();
+
+    function saveState() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch (e) {}
+      return null;
+    }
+
+    function showScreen(id, mood = 'default') {
+      document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+      document.getElementById(id).classList.add('active');
+      state.screen = id;
+      setSceneMood(mood);
+      saveState();
+      sfx.click();
+    }
+
+    /* Check saved session on boot */
+    const saved = loadState();
+    if (saved && saved.names && saved.names.length > 0 && saved.screen !== 'screen-hero') {
+      document.getElementById('btn-resume').classList.remove('hidden');
+    }
+
+    document.getElementById('btn-start').addEventListener('click', () => {
+      state = defaultState();
+      renderRolesSetup();
+      showScreen('screen-setup', 'default');
+    });
+
+    document.getElementById('btn-resume').addEventListener('click', () => {
+      if (!saved) return;
+      state = saved;
+      restoreCurrentView();
+    });
+
+    function restoreCurrentView() {
+      if (state.screen === 'screen-setup') {
+        renderRolesSetup();
+        showScreen('screen-setup');
+      } else if (state.screen === 'screen-names') {
+        renderNames();
+        showScreen('screen-names');
+      } else if (state.screen === 'screen-host') {
+        showScreen('screen-host');
+      } else if (state.screen === 'screen-deal') {
+        showScreen('screen-deal');
+      } else if (state.screen === 'screen-day') {
+        renderDayScreen();
+        showScreen('screen-day', 'day');
+      } else if (state.screen === 'screen-night') {
+        renderNightStep();
+        showScreen('screen-night', 'night');
+      } else if (state.screen === 'screen-vote') {
+        renderVoteScreen();
+        showScreen('screen-vote', 'day');
+      } else if (state.screen === 'screen-end') {
+        renderEndScreen();
+        showScreen('screen-end', 'default');
+      } else {
+        showScreen('screen-hero');
+      }
+    }
+
+    /* =========================================
+       MASTER MODAL (SECRET HOST VIEW)
+       ========================================= */
+    document.getElementById('btn-master').addEventListener('click', () => {
+      const list = document.getElementById('master-list');
+      list.innerHTML = '';
+      if (!state.players.length) {
+        list.innerHTML = '<div style="color:var(--text-muted);text-align:center;padding:12px;">لم يتم توزيع الكروت بعد.</div>';
+      } else {
+        state.players.forEach(p => {
+          const row = document.createElement('div');
+          row.className = 'master-row';
+          const roleName = ROLE_DEFS[p.role].name;
+          const status = p.alive ? (p.silenced ? 'حي (مسكت)' : 'حي') : 'خارج اللعبة';
+          row.innerHTML = `
+            <div>
+              <strong>${p.name}</strong>
+              <span style="color:var(--text-muted);font-size:0.8rem;margin-right:8px;">${roleName}</span>
+            </div>
+            <span style="color:${p.alive ? '#cdcbca' : '#d41514'};font-weight:700;">${status}</span>
+          `;
+          list.appendChild(row);
+        });
+      }
+      document.getElementById('master-modal').classList.add('open');
+    });
+
+    document.getElementById('btn-close-master').addEventListener('click', () => {
+      document.getElementById('master-modal').classList.remove('open');
+    });
+
+    /* =========================================
+       SCREEN 2: SETUP ROLES
+       ========================================= */
+    const inputTotal = document.getElementById('input-total');
+    inputTotal.addEventListener('input', () => {
+      let v = parseInt(inputTotal.value, 10);
+      if (isNaN(v)) return;
+      state.totalCount = Math.max(5, Math.min(18, v));
+      updateBalanceUI();
+    });
+
+    function renderRolesSetup() {
+      inputTotal.value = state.totalCount;
+      document.getElementById('chk-first-night-intro').checked = state.firstNightIntro;
+      const container = document.getElementById('roles-container');
+      container.innerHTML = '';
+
+      Object.keys(ROLE_DEFS).forEach(key => {
+        const def = ROLE_DEFS[key];
+        const row = document.createElement('div');
+        row.className = 'role-row' + (def.team === 'mafia' ? ' mafia-role' : '');
+        row.innerHTML = `
+          <div class="role-info-wrap">
+            <div class="role-svg-box">${def.svg}</div>
+            <div class="role-info">
+              <span class="role-name">${def.name}</span>
+              <span class="role-meta">${def.team === 'mafia' ? 'فريق المافيا' : (def.team === 'joker' ? 'مستقل' : 'المواطنون')}</span>
+            </div>
+          </div>
+          <div class="counter">
+            <button class="counter-btn" data-role="${key}" data-delta="-1">−</button>
+            <span class="counter-val" id="val-${key}">${state.roleCounts[key] || 0}</span>
+            <button class="counter-btn" data-role="${key}" data-delta="1">+</button>
+          </div>
+        `;
+        container.appendChild(row);
+      });
+
+      container.querySelectorAll('.counter-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const r = btn.dataset.role;
+          const d = parseInt(btn.dataset.delta, 10);
+          const next = Math.max(0, (state.roleCounts[r] || 0) + d);
+          state.roleCounts[r] = next;
+          document.getElementById('val-' + r).textContent = next;
+          sfx.click();
+          updateBalanceUI();
+        });
+      });
+
+      updateBalanceUI();
+    }
+
+    function getRolesSum() {
+      return Object.values(state.roleCounts).reduce((a, b) => a + b, 0);
+    }
+
+    function getMafiaCount() {
+      return (state.roleCounts.mafia_boss || 0) + (state.roleCounts.mafia || 0) + (state.roleCounts.mafia_silencer || 0);
+    }
+
+    function updateBalanceUI() {
+      const target = state.totalCount - 1;
+      const sum = getRolesSum();
+      const bar = document.getElementById('balance-indicator');
+      const text = document.getElementById('balance-text');
+      text.textContent = `${sum} / ${target}`;
+      const ok = sum === target && getMafiaCount() >= 1 && getMafiaCount() < target - getMafiaCount();
+      bar.className = 'balance-bar ' + (ok ? 'ok' : 'err');
+    }
+
+    document.getElementById('btn-to-names').addEventListener('click', () => {
+      const target = state.totalCount - 1;
+      const sum = getRolesSum();
+      const mafia = getMafiaCount();
+      const err = document.getElementById('setup-error');
+      state.firstNightIntro = document.getElementById('chk-first-night-intro').checked;
+
+      if (sum !== target) {
+        err.textContent = `مجموع الكروت يجب أن يساوي ${target} (العدد الكلي ناقص الهوست).`;
+        err.classList.remove('hidden');
+        sfx.alert();
+        return;
+      }
+      if (mafia < 1 || mafia >= target - mafia) {
+        err.textContent = 'يجب أن يكون عدد المافيا 1 على الأقل وأقل من عدد باقي اللاعبين.';
+        err.classList.remove('hidden');
+        sfx.alert();
+        return;
+      }
+      err.classList.add('hidden');
+      renderNames();
+      showScreen('screen-names');
+    });
+
+    /* =========================================
+       SCREEN 3: NAMES
+       ========================================= */
+    function renderNames() {
+      document.getElementById('names-count').textContent = state.names.length;
+      document.getElementById('names-target').textContent = state.totalCount;
+      const list = document.getElementById('players-list');
+      list.innerHTML = '';
+
+      state.names.forEach((n, idx) => {
+        const item = document.createElement('div');
+        item.className = 'player-item';
+        item.innerHTML = `<span>${idx + 1}. ${n}</span><button data-idx="${idx}">حذف</button>`;
+        item.querySelector('button').addEventListener('click', () => {
+          state.names.splice(idx, 1);
+          renderNames();
+          saveState();
+        });
+        list.appendChild(item);
+      });
+
+      document.getElementById('btn-to-host').disabled = state.names.length !== state.totalCount;
+    }
+
+    function addName() {
+      const inp = document.getElementById('input-name');
+      const val = inp.value.trim();
+      const err = document.getElementById('names-error');
+      if (!val) return;
+      if (state.names.length >= state.totalCount) {
+        err.textContent = 'تم الوصول للعدد المطلوب.';
+        err.classList.remove('hidden');
+        return;
+      }
+      if (state.names.includes(val)) {
+        err.textContent = 'الاسم موجود بالفعل.';
+        err.classList.remove('hidden');
+        return;
+      }
+      err.classList.add('hidden');
+      state.names.push(val);
+      inp.value = '';
+      sfx.click();
+      renderNames();
+      saveState();
+    }
+
+    document.getElementById('btn-add-name').addEventListener('click', addName);
+    document.getElementById('input-name').addEventListener('keydown', e => {
+      if (e.key === 'Enter') addName();
+    });
+
+    document.getElementById('btn-back-setup').addEventListener('click', () => showScreen('screen-setup'));
+    document.getElementById('btn-to-host').addEventListener('click', () => {
+      state.hostName = null;
+      document.getElementById('host-confirmed').classList.add('hidden');
+      document.getElementById('btn-to-deal').classList.add('hidden');
+      document.getElementById('host-wheel-area').classList.add('hidden');
+      document.getElementById('host-manual-area').classList.add('hidden');
+      showScreen('screen-host');
+    });
+
+    /* =========================================
+       SCREEN 4: HOST SELECTION
+       ========================================= */
+    document.getElementById('btn-host-random').addEventListener('click', () => {
+      document.getElementById('host-manual-area').classList.add('hidden');
+      document.getElementById('host-wheel-area').classList.remove('hidden');
+    });
+
+    document.getElementById('btn-spin-wheel').addEventListener('click', () => {
+      const btn = document.getElementById('btn-spin-wheel');
+      const display = document.getElementById('wheel-name');
+      btn.disabled = true;
+      let spins = 0;
+      const totalSpins = 22 + Math.floor(Math.random() * 10);
+      const timer = setInterval(() => {
+        const pick = state.names[Math.floor(Math.random() * state.names.length)];
+        display.textContent = pick;
+        sfx.tick();
+        spins++;
+        if (spins >= totalSpins) {
+          clearInterval(timer);
+          btn.disabled = false;
+          confirmHost(pick);
+        }
+      }, 75);
+    });
+
+    document.getElementById('btn-host-manual').addEventListener('click', () => {
+      document.getElementById('host-wheel-area').classList.add('hidden');
+      const area = document.getElementById('host-manual-area');
+      area.innerHTML = '';
+      area.classList.remove('hidden');
+      state.names.forEach(name => {
+        const b = document.createElement('button');
+        b.className = 'btn btn-secondary';
+        b.textContent = name;
+        b.addEventListener('click', () => confirmHost(name));
+        area.appendChild(b);
+      });
+    });
+
+    function confirmHost(name) {
+      state.hostName = name;
+      const box = document.getElementById('host-confirmed');
+      box.textContent = `الهوست المختار: ${name}`;
+      box.classList.remove('hidden');
+      document.getElementById('btn-to-deal').classList.remove('hidden');
+      sfx.flip();
+      saveState();
+    }
+
+    document.getElementById('btn-to-deal').addEventListener('click', () => {
+      document.getElementById('deal-host-name').textContent = state.hostName;
+      document.getElementById('deal-intro').classList.remove('hidden');
+      document.getElementById('deal-barrier').classList.add('hidden');
+      document.getElementById('deal-card-area').classList.add('hidden');
+      document.getElementById('deal-done').classList.add('hidden');
+      showScreen('screen-deal');
+    });
+
+    /* =========================================
+       SCREEN 5: DEAL CARDS (5s auto-close)
+       ========================================= */
+    let cardCloseTimer = null;
+    let cardFlipped = false;
+
+    function shuffle(arr) {
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+      return arr;
+    }
+
+    document.getElementById('btn-shuffle-deal').addEventListener('click', () => {
+      const playingNames = state.names.filter(n => n !== state.hostName);
+      const deck = [];
+      Object.keys(state.roleCounts).forEach(role => {
+        for (let i = 0; i < (state.roleCounts[role] || 0); i++) deck.push(role);
+      });
+      shuffle(deck);
+
+      state.players = playingNames.map((name, i) => ({
+        name,
+        role: deck[i],
+        alive: true,
+        silenced: false
+      }));
+      state.dealIndex = 0;
+      state.round = 1;
+      state.doctorSelfUsed = false;
+      state.doctorLastTarget = null;
+      state.lastReport = '';
+      sfx.flip();
+      showBarrier();
+      saveState();
+    });
+
+    function showBarrier() {
+      document.getElementById('deal-intro').classList.add('hidden');
+      document.getElementById('deal-card-area').classList.add('hidden');
+      document.getElementById('deal-done').classList.add('hidden');
+      if (state.dealIndex >= state.players.length) {
+        document.getElementById('deal-barrier').classList.add('hidden');
+        document.getElementById('deal-done').classList.remove('hidden');
+        return;
+      }
+      document.getElementById('barrier-player-name').textContent = state.players[state.dealIndex].name;
+      document.getElementById('deal-barrier').classList.remove('hidden');
+    }
+
+    document.getElementById('btn-show-card').addEventListener('click', () => {
+      const p = state.players[state.dealIndex];
+      const def = ROLE_DEFS[p.role];
+      document.getElementById('deal-barrier').classList.add('hidden');
+      document.getElementById('deal-card-area').classList.remove('hidden');
+      document.getElementById('card-owner-name').textContent = p.name;
+      document.getElementById('card-role-team').textContent = def.team === 'mafia' ? 'المافيا' : (def.team === 'joker' ? 'مستقل' : 'المواطنون');
+      document.getElementById('card-role-title').textContent = def.name;
+      document.getElementById('card-role-desc').textContent = def.desc;
+      document.getElementById('card-back-face').className = 'card-face card-back' + (def.team === 'mafia' ? ' is-mafia' : '');
+
+      const cardEl = document.getElementById('role-card-3d');
+      cardEl.classList.remove('flipped');
+      cardFlipped = false;
+      document.getElementById('btn-next-player').classList.add('hidden');
+    });
+
+    document.getElementById('role-card-3d').addEventListener('click', () => {
+      const cardEl = document.getElementById('role-card-3d');
+      const nextBtn = document.getElementById('btn-next-player');
+      const cdEl = document.getElementById('card-countdown');
+
+      if (!cardFlipped) {
+        cardFlipped = true;
+        cardEl.classList.add('flipped');
+        nextBtn.classList.add('hidden');
+        sfx.flip();
+        let left = 5;
+        cdEl.textContent = left;
+        clearInterval(cardCloseTimer);
+        cardCloseTimer = setInterval(() => {
+          left--;
+          cdEl.textContent = left;
+          if (left <= 0) closeRoleCard();
+        }, 1000);
+      } else {
+        closeRoleCard();
+      }
+    });
+
+    function closeRoleCard() {
+      clearInterval(cardCloseTimer);
+      cardFlipped = false;
+      document.getElementById('role-card-3d').classList.remove('flipped');
+      document.getElementById('btn-next-player').classList.remove('hidden');
+      sfx.click();
+    }
+
+    document.getElementById('btn-next-player').addEventListener('click', () => {
+      state.dealIndex++;
+      showBarrier();
+      saveState();
+    });
+
+    document.getElementById('btn-start-night1').addEventListener('click', () => {
+      startNightPhase();
+    });
+
+    /* =========================================
+       SCREEN 7: NIGHT PHASE
+       ========================================= */
+    function triggerEyeAnimation(cb) {
+      const ov = document.getElementById('eye-overlay');
+      ov.classList.add('active');
+      sfx.alert();
+      setTimeout(() => {
+        ov.classList.remove('active');
+        if (cb) cb();
+      }, 1500);
+    }
+
+    function startNightPhase() {
+      state.nightChoices = { kill: null, silence: null, protect: null, inspect: null };
+      state.nightSteps = [];
+
+      const isIntro = state.round === 1 && state.firstNightIntro;
+      if (isIntro) {
+        state.nightSteps.push({ type: 'intro', label: 'ليلة تعارف المافيا' });
+      } else {
+        state.nightSteps.push({ type: 'kill', label: 'المافيا تفتح أعينها وتختار ضحية للاغتيال' });
+        const hasSilencer = state.players.some(p => p.alive && p.role === 'mafia_silencer');
+        if (hasSilencer) state.nightSteps.push({ type: 'silence', label: 'مافيا التسكيت يختار لاعبا لمنعه من الحديث' });
+        const hasDoctor = state.players.some(p => p.alive && p.role === 'doctor');
+        if (hasDoctor) state.nightSteps.push({ type: 'protect', label: 'الطبيب يختار لاعبا لحمايته هذه الليلة' });
+        const hasDetective = state.players.some(p => p.alive && p.role === 'detective');
+        if (hasDetective) state.nightSteps.push({ type: 'inspect', label: 'المحقق يختار لاعبا لفحصه' });
+      }
+      state.nightStepIdx = 0;
+
+      triggerEyeAnimation(() => {
+        renderNightStep();
+        showScreen('screen-night', 'night');
+      });
+    }
+
+    function renderNightStep() {
+      const step = state.nightSteps[state.nightStepIdx];
+      document.getElementById('night-title').textContent = `الليل — الجولة ${state.round}`;
+      document.getElementById('night-step-desc').textContent = step.label;
+      document.getElementById('night-intro-notice').classList.toggle('hidden', step.type !== 'intro');
+      document.getElementById('night-result-box').classList.add('hidden');
+
+      const seats = document.getElementById('night-seats');
+      seats.innerHTML = '';
+
+      if (step.type === 'intro') return;
+
+      const doctorPlayer = state.players.find(p => p.alive && p.role === 'doctor');
+
+      state.players.forEach(p => {
+        const card = document.createElement('div');
+        let classes = 'seat-card';
+        let tag = '';
+        let locked = false;
+
+        if (!p.alive) {
+          classes += ' dead';
+          tag = 'خارج';
+        } else if (step.type === 'protect') {
+          if (p.name === state.doctorLastTarget) {
+            locked = true;
+            classes += ' locked';
+            tag = 'حمي الليلة الماضية';
+          } else if (doctorPlayer && p.name === doctorPlayer.name && state.doctorSelfUsed) {
+            locked = true;
+            classes += ' locked';
+            tag = 'استخدمت حماية النفس';
+          }
+        }
+
+        if (state.nightChoices[step.type] === p.name) classes += ' selected';
+        card.className = classes;
+        card.innerHTML = `<div class="seat-name">${p.name}</div>${tag ? `<div class="seat-tag">${tag}</div>` : ''}`;
+
+        if (p.alive && !locked) {
+          card.addEventListener('click', () => {
+            state.nightChoices[step.type] = p.name;
+            sfx.click();
+            if (step.type === 'inspect') {
+              const targetRole = p.role;
+              const isMafia = ROLE_DEFS[targetRole].team === 'mafia';
+              const res = document.getElementById('night-result-box');
+              res.textContent = `نتيجة الفحص السرية للهوست: ${p.name} هو (${isMafia ? 'مافيا' : 'مواطن عادي'})`;
+              res.classList.remove('hidden');
+            } else {
+              renderNightStep();
+            }
+          });
+        }
+        seats.appendChild(card);
+      });
+    }
+
+    document.getElementById('btn-night-undo').addEventListener('click', () => {
+      if (state.nightStepIdx > 0) {
+        state.nightStepIdx--;
+        renderNightStep();
+      }
+    });
+
+    document.getElementById('btn-night-next').addEventListener('click', () => {
+      if (state.nightStepIdx < state.nightSteps.length - 1) {
+        state.nightStepIdx++;
+        renderNightStep();
+      } else {
+        resolveNight();
+      }
+    });
+
+    function resolveNight() {
+      state.players.forEach(p => p.silenced = false);
+
+      const isIntro = state.round === 1 && state.firstNightIntro;
+      if (isIntro) {
+        state.lastReport = 'انتهت ليلة التعارف الأولى. الجميع يستيقظ بسلام.';
+      } else {
+        const killTarget = state.nightChoices.kill;
+        const protectTarget = state.nightChoices.protect;
+        const silenceTarget = state.nightChoices.silence;
+
+        const doctorPlayer = state.players.find(p => p.alive && p.role === 'doctor');
+        if (protectTarget) {
+          state.doctorLastTarget = protectTarget;
+          if (doctorPlayer && protectTarget === doctorPlayer.name) state.doctorSelfUsed = true;
+        } else {
+          state.doctorLastTarget = null;
+        }
+
+        if (silenceTarget) {
+          const sp = state.players.find(p => p.name === silenceTarget);
+          if (sp) sp.silenced = true;
+        }
+
+        if (killTarget && killTarget === protectTarget) {
+          state.lastReport = 'حاولت المافيا الاغتيال الليلة، لكن تم إنقاذ الضحية ولم يمت أحد.';
+        } else if (killTarget) {
+          const vp = state.players.find(p => p.name === killTarget);
+          if (vp) vp.alive = false;
+          state.lastReport = `قامت المافيا باغتيال ${killTarget} في هذه الليلة.`;
+        } else {
+          state.lastReport = 'مرت الليلة دون عمليات اغتيال.';
+        }
+
+        if (silenceTarget) {
+          state.lastReport += ` كما تم تسكيت ${silenceTarget} عن الحديث في هذه الجولة.`;
+        }
+      }
+
+      if (checkWinCondition()) return;
+
+      renderDayScreen();
+      showScreen('screen-day', 'day');
+    }
+
+    /* =========================================
+       SCREEN 6: DAY & TALK TIMER
+       ========================================= */
+    let talkTimer = null;
+    let talkSeconds = 90;
+    let talkRunning = false;
+
+    function formatTime(sec) {
+      const m = Math.floor(sec / 60).toString().padStart(2, '0');
+      const s = (sec % 60).toString().padStart(2, '0');
+      return `${m}:${s}`;
+    }
+
+    function renderDayScreen() {
+      document.getElementById('day-title').textContent = `النهار — الجولة ${state.round}`;
+      const rep = document.getElementById('morning-report');
+      if (state.lastReport) {
+        rep.textContent = state.lastReport;
+        rep.classList.remove('hidden');
+      } else {
+        rep.classList.add('hidden');
+      }
+
+      const seats = document.getElementById('day-seats');
+      seats.innerHTML = '';
+      state.players.forEach(p => {
+        const card = document.createElement('div');
+        card.className = 'seat-card' + (p.alive ? '' : ' dead');
+        let tag = '';
+        if (!p.alive) tag = '<div class="seat-tag danger">خارج</div>';
+        else if (p.silenced) tag = '<div class="seat-tag danger">ممنوع من الكلام</div>';
+        card.innerHTML = `<div class="seat-name">${p.name}</div>${tag}`;
+
+        if (p.alive) {
+          card.addEventListener('click', () => {
+            if (p.silenced) {
+              sfx.alert();
+              showAlert('لاعب مسكت', `${p.name} ممنوع من الحديث في هذه الجولة بسبب مافيا التسكيت.`);
+              return;
+            }
+            startTalkTimer(p.name);
+          });
+        }
+        seats.appendChild(card);
+      });
+    }
+
+    function startTalkTimer(name) {
+      clearInterval(talkTimer);
+      talkSeconds = 90;
+      talkRunning = true;
+      document.getElementById('speaker-name').textContent = name;
+      document.getElementById('talk-digits').textContent = formatTime(talkSeconds);
+      document.getElementById('talk-timer-box').classList.remove('hidden');
+      talkTimer = setInterval(() => {
+        if (!talkRunning) return;
+        talkSeconds--;
+        document.getElementById('talk-digits').textContent = formatTime(Math.max(0, talkSeconds));
+        if (talkSeconds <= 0) {
+          clearInterval(talkTimer);
+          sfx.alert();
+        }
+      }, 1000);
+    }
+
+    document.getElementById('btn-talk-toggle').addEventListener('click', () => { talkRunning = !talkRunning; });
+    document.getElementById('btn-talk-reset').addEventListener('click', () => {
+      talkSeconds = 90;
+      document.getElementById('talk-digits').textContent = formatTime(talkSeconds);
+    });
+
+    document.getElementById('btn-open-night').addEventListener('click', () => {
+      clearInterval(talkTimer);
+      state.round++;
+      startNightPhase();
+    });
+
+    document.getElementById('btn-open-vote').addEventListener('click', () => {
+      clearInterval(talkTimer);
+      state.votes = {};
+      state.players.filter(p => p.alive).forEach(p => { state.votes[p.name] = 0; });
+      renderVoteScreen();
+      showScreen('screen-vote', 'day');
+    });
+
+    /* =========================================
+       SCREEN 8: VOTING (STRICT ALIVE CAP)
+       ========================================= */
+    let defTimer = null;
+    let defSeconds = 120;
+    let defRunning = false;
+    let accusedName = null;
+
+    function getAlivePlayers() {
+      return state.players.filter(p => p.alive);
+    }
+
+    function getTotalVotesCast() {
+      return Object.values(state.votes).reduce((a, b) => a + b, 0);
+    }
+
+    function renderVoteScreen() {
+      const alive = getAlivePlayers();
+      const maxVotes = alive.length;
+      const used = getTotalVotesCast();
+
+      document.getElementById('vote-quota-text').textContent = `${used} / ${maxVotes}`;
+      document.getElementById('vote-error').classList.add('hidden');
+      document.getElementById('tie-box').classList.add('hidden');
+      document.getElementById('defense-box').classList.add('hidden');
+      document.getElementById('vote-actions').classList.remove('hidden');
+
+      const list = document.getElementById('vote-list');
+      list.innerHTML = '';
+
+      alive.forEach(p => {
+        const count = state.votes[p.name] || 0;
+        const row = document.createElement('div');
+        row.className = 'vote-row';
+        row.innerHTML = `
+          <span style="font-weight:800;">${p.name}</span>
+          <div class="counter">
+            <button class="counter-btn" data-name="${p.name}" data-d="-1" ${count <= 0 ? 'disabled' : ''}>−</button>
+            <span class="counter-val">${count}</span>
+            <button class="counter-btn" data-name="${p.name}" data-d="1" ${used >= maxVotes ? 'disabled' : ''}>+</button>
+          </div>
+        `;
+        row.querySelectorAll('.counter-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const name = btn.dataset.name;
+            const delta = parseInt(btn.dataset.d, 10);
+            const currentTotal = getTotalVotesCast();
+            if (delta > 0 && currentTotal >= maxVotes) return;
+            state.votes[name] = Math.max(0, (state.votes[name] || 0) + delta);
+            sfx.click();
+            renderVoteScreen();
+          });
+        });
+        list.appendChild(row);
+      });
+    }
+
+    document.getElementById('btn-vote-cancel').addEventListener('click', () => {
+      clearInterval(defTimer);
+      renderDayScreen();
+      showScreen('screen-day', 'day');
+    });
+
+    document.getElementById('btn-vote-tally').addEventListener('click', () => {
+      const entries = Object.entries(state.votes).filter(([, c]) => c > 0);
+      const err = document.getElementById('vote-error');
+      if (!entries.length) {
+        err.textContent = 'لم يتم تسجيل أي أصوات بعد.';
+        err.classList.remove('hidden');
+        return;
+      }
+      const maxC = Math.max(...entries.map(e => e[1]));
+      const leaders = entries.filter(e => e[1] === maxC).map(e => e[0]);
+
+      if (leaders.length > 1) {
+        const tieBox = document.getElementById('tie-box');
+        tieBox.innerHTML = `تعادل بين: ${leaders.join(' و ')}. اختر إعادة التصويت أو إبقاء الجميع.<div class="btn-row mt-2"><button class="btn btn-secondary" id="btn-tie-revote">إعادة التصويت</button><button class="btn btn-primary" id="btn-tie-skip">لا يطرد أحد</button></div>`;
+        tieBox.classList.remove('hidden');
+        document.getElementById('btn-tie-revote').addEventListener('click', () => {
+          state.votes = {};
+          getAlivePlayers().forEach(p => { state.votes[p.name] = 0; });
+          renderVoteScreen();
+        });
+        document.getElementById('btn-tie-skip').addEventListener('click', () => {
+          state.round++;
+          startNightPhase();
+        });
+        return;
+      }
+
+      accusedName = leaders[0];
+      document.getElementById('defense-name').textContent = accusedName;
+      defSeconds = 120;
+      defRunning = true;
+      document.getElementById('defense-digits').textContent = formatTime(defSeconds);
+      document.getElementById('defense-box').classList.remove('hidden');
+      document.getElementById('vote-actions').classList.add('hidden');
+      clearInterval(defTimer);
+      defTimer = setInterval(() => {
+        if (!defRunning) return;
+        defSeconds--;
+        document.getElementById('defense-digits').textContent = formatTime(Math.max(0, defSeconds));
+        if (defSeconds <= 0) {
+          clearInterval(defTimer);
+          sfx.alert();
+        }
+      }, 1000);
+    });
+
+    document.getElementById('btn-def-toggle').addEventListener('click', () => { defRunning = !defRunning; });
+
+    document.getElementById('btn-pardon').addEventListener('click', () => {
+      clearInterval(defTimer);
+      state.round++;
+      startNightPhase();
+    });
+
+    document.getElementById('btn-execute').addEventListener('click', () => {
+      clearInterval(defTimer);
+      const target = state.players.find(p => p.name === accusedName);
+      if (target) {
+        target.alive = false;
+        if (target.role === 'joker') {
+          awardWin('joker', `تم طرد ${target.name} وكان هو الجوكر — فوز الجوكر.`);
+          return;
+        }
+      }
+      if (checkWinCondition()) return;
+      state.round++;
+      startNightPhase();
+    });
+
+    /* =========================================
+       WIN CONDITION & LEADERBOARD
+       ========================================= */
+    function checkWinCondition() {
+      const alive = getAlivePlayers();
+      const aliveMafia = alive.filter(p => ROLE_DEFS[p.role].team === 'mafia').length;
+      const aliveOthers = alive.length - aliveMafia;
+
+      if (aliveMafia === 0) {
+        awardWin('town', 'تم القضاء على جميع أفراد المافيا. فاز المواطنون.');
+        return true;
+      }
+      if (aliveMafia >= aliveOthers) {
+        awardWin('mafia', 'تساوى أو تفوق عدد المافيا على الباقين. فازت المافيا.');
+        return true;
+      }
+      return false;
+    }
+
+    function awardWin(team, message) {
+      state.players.forEach(p => {
+        if (state.scores[p.name] === undefined) state.scores[p.name] = 0;
+        const pTeam = ROLE_DEFS[p.role].team;
+        if (team === 'joker' && p.role === 'joker') state.scores[p.name] += 3;
+        else if (pTeam === team) state.scores[p.name] += 2;
+      });
+      state.winnerInfo = { team, message };
+      renderEndScreen();
+      showScreen('screen-end', 'default');
+      sfx.alert();
+    }
+
+    function renderEndScreen() {
+      document.getElementById('end-winner-title').textContent = state.winnerInfo ? 'انتهت الجولة' : 'النتائج';
+      document.getElementById('end-winner-desc').textContent = state.winnerInfo ? state.winnerInfo.message : '';
+      const lb = document.getElementById('end-leaderboard');
+      lb.innerHTML = '';
+
+      const sorted = Object.entries(state.scores).sort((a, b) => b[1] - a[1]);
+      sorted.forEach(([name, score], i) => {
+        const row = document.createElement('div');
+        row.className = 'master-row';
+        row.innerHTML = `<strong>${i + 1}. ${name}</strong><span style="color:var(--crimson);font-weight:900;">${score} نقطة</span>`;
+        lb.appendChild(row);
+      });
+    }
+
+    document.getElementById('btn-new-round').addEventListener('click', () => {
+      state.hostName = null;
+      state.players = [];
+      state.round = 1;
+      showScreen('screen-host');
+    });
+
+    document.getElementById('btn-reset-all').addEventListener('click', () => {
+      localStorage.removeItem(STORAGE_KEY);
+      state = defaultState();
+      renderRolesSetup();
+      showScreen('screen-hero');
+    });
+  </script>
+</body>
+</html>
