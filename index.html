@@ -1644,7 +1644,8 @@ const KickSystem = (() => {
   }
 
   // حقن زر الطرد والشارة في قوائم الأسماء واللوحة السرية دون كسر القوائم الحالية
-  function decorateContainers() {
+function decorateContainers() {
+    if (!state || !state.kickStatus) return;
     const selectors = ['#players-list .player-item', '#master-list .master-row', '#vote-list .vote-row'];
     selectors.forEach(sel => {
       document.querySelectorAll(sel).forEach(el => {
@@ -1654,21 +1655,25 @@ const KickSystem = (() => {
         const playerName = (state.names || []).find(n => rawText.includes(n)) || rawText;
         if (!playerName) return;
 
-        // تحديث الشارة
-        let badge = el.querySelector('.kick-badge');
         const st = getStatus(playerName);
+        const expectedClass = 'kick-badge ' + (st === 'permanent' ? 'perm-ban' : 'round-ban');
+        const expectedText = st === 'permanent' ? 'مطرود بالكامل' : 'مطرود لجولة';
+
+        let badge = el.querySelector('.kick-badge');
         if (st !== 'none') {
           if (!badge) {
             badge = document.createElement('span');
+            badge.className = expectedClass;
+            badge.textContent = expectedText;
             nameSpan.insertAdjacentElement('afterend', badge);
+          } else if (badge.className !== expectedClass || badge.textContent !== expectedText) {
+            badge.className = expectedClass;
+            badge.textContent = expectedText;
           }
-          badge.className = 'kick-badge ' + (st === 'permanent' ? 'perm-ban' : 'round-ban');
-          badge.textContent = st === 'permanent' ? 'مطرود بالكامل' : 'مطرود لجولة';
         } else if (badge) {
           badge.remove();
         }
 
-        // إضافة زر الطرد مرة واحدة فقط
         if (!el.querySelector('.kick-btn')) {
           const btn = document.createElement('button');
           btn.type = 'button';
@@ -1683,7 +1688,7 @@ const KickSystem = (() => {
       });
     });
   }
-
+  
 function refreshAllViews() {
     decorateContainers();
   }
