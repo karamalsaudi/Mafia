@@ -2307,15 +2307,15 @@ const kicked = KickSystem.isExcludedFromPlay(p.name);
       const seats = document.getElementById('day-seats');
       seats.innerHTML = '';
       state.players.forEach(p => {
-        const card = document.createElement('div');
-        card.className = 'seat-card' + (p.alive ? '' : ' dead');
+const card = document.createElement('div');
+        const kicked = KickSystem.isExcludedFromPlay(p.name);
+        card.className = 'seat-card' + (p.alive && !kicked ? '' : ' dead');
         let tag = '';
         if (!p.alive) tag = '<div class="seat-tag danger">خارج</div>';
         else if (p.silenced) tag = '<div class="seat-tag danger">ممنوع من الكلام</div>';
-        card.innerHTML = `<div class="seat-name">${p.name}</div>${tag}`;
+        card.innerHTML = `<div class="seat-name">${p.name}</div>${KickSystem.badgeHTML(p.name)}${tag}`;
 
-        if (p.alive) {
-          card.addEventListener('click', () => {
+        if (p.alive && !kicked) {          card.addEventListener('click', () => {
             if (p.silenced) {
               sfx.alert();
               showAlert('لاعب مسكت', `${p.name} ممنوع من الحديث في هذه الجولة بسبب مافيا التسكيت.`);
