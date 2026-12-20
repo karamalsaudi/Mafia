@@ -1732,6 +1732,7 @@ const KickSystem = (() => {
     document.getElementById('btn-resume').addEventListener('click', () => {
       if (!saved) return;
       state = saved;
+      if (!state.kickStatus) state.kickStatus = {};
       restoreCurrentView();
     });
 
