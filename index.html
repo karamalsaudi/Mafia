@@ -1618,13 +1618,19 @@ const KickSystem = (() => {
       state.votes[pendingName] = 0;
     }
 
-    if (typeof saveState === 'function') saveState();
-    closeModal();
-    refreshAllViews();
+if (typeof saveState === 'function') saveState();
+closeModal();
+    if (typeof renderDayScreen === 'function' && document.getElementById('screen-day')?.classList.contains('active')) {
+      renderDayScreen();
+    }
+    if (typeof renderVoteScreen === 'function' && document.getElementById('screen-vote')?.classList.contains('active')) {
+      renderVoteScreen();
+    }
+    decorateContainers();
 
     if (typeof checkWinCondition === 'function') checkWinCondition();
   }
-
+  
   // تُستدعى عند بدء جولة جديدة لإعادة المطرودين لجولة فقط
   function releaseRoundKicks() {
     if (!state.kickStatus) return;
