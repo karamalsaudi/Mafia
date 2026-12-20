@@ -2194,11 +2194,15 @@ const KickSystem = (() => {
         }
 
         if (state.nightChoices[step.type] === p.name) classes += ' selected';
+const kicked = KickSystem.isExcludedFromPlay(p.name);
+        if (kicked) {
+          classes += ' dead';
+          tag = KickSystem.getStatus(p.name) === 'permanent' ? 'مطرود بالكامل' : 'مطرود لجولة';
+        }
         card.className = classes;
-        card.innerHTML = `<div class="seat-name">${p.name}</div>${tag ? `<div class="seat-tag">${tag}</div>` : ''}`;
+        card.innerHTML = `<div class="seat-name">${p.name}</div>${KickSystem.badgeHTML(p.name)}${tag ? `<div class="seat-tag">${tag}</div>` : ''}`;
 
-        if (p.alive && !locked) {
-          card.addEventListener('click', () => {
+        if (p.alive && !kicked && !locked) {          card.addEventListener('click', () => {
             state.nightChoices[step.type] = p.name;
             sfx.click();
             if (step.type === 'inspect') {
