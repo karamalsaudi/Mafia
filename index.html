@@ -2374,10 +2374,9 @@ const card = document.createElement('div');
     let defRunning = false;
     let accusedName = null;
 
-    function getAlivePlayers() {
-      return state.players.filter(p => p.alive);
+function getAlivePlayers() {
+      return state.players.filter(p => p.alive && !KickSystem.isExcludedFromPlay(p.name));
     }
-
     function getTotalVotesCast() {
       return Object.values(state.votes).reduce((a, b) => a + b, 0);
     }
