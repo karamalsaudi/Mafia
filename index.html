@@ -1684,16 +1684,10 @@ const KickSystem = (() => {
     });
   }
 
-  function refreshAllViews() {
+function refreshAllViews() {
     decorateContainers();
-    if (typeof renderDayScreen === 'function' && document.getElementById('screen-day')?.classList.contains('active')) {
-      renderDayScreen();
-    }
-    if (typeof renderVoteScreen === 'function' && document.getElementById('screen-vote')?.classList.contains('active')) {
-      renderVoteScreen();
-    }
   }
-
+  
   function bindEvents() {
     document.getElementById('kick-cancel-btn')?.addEventListener('click', closeModal);
     document.getElementById('kick-mode-cancel-btn')?.addEventListener('click', closeModal);
