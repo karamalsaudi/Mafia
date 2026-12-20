@@ -1560,7 +1560,163 @@
       saveState();
       sfx.click();
     }
+const KickSystem = (() => {
+  let pendingName = null;
 
+  function ensurePlayerRecord(name) {
+    if (!state.kickStatus) state.kickStatus = {}; // { [name]: 'none' | 'round' | 'permanent' }
+    if (!state.kickStatus[name]) state.kickStatus[name] = 'none';
+  }
+
+  function getStatus(name) {
+    ensurePlayerRecord(name);
+    return state.kickStatus[name];
+  }
+
+  function isExcludedFromPlay(name) {
+    const st = getStatus(name);
+    return st === 'round' || st === 'permanent';
+  }
+
+  function badgeHTML(name) {
+    const st = getStatus(name);
+    if (st === 'permanent') return '<span class="kick-badge perm-ban">مطرود بالكامل</span>';
+    if (st === 'round') return '<span class="kick-badge round-ban">مطرود لجولة</span>';
+    return '';
+  }
+
+  function openModal(playerName) {
+    pendingName = playerName;
+    document.getElementById('kick-modal-title').textContent = 'تأكيد الطرد';
+    document.getElementById('kick-modal-desc').textContent = `هل أنت متأكد من رغبتك في طرد اللاعب "${playerName}"؟`;
+    document.getElementById('kick-step-confirm').classList.remove('hidden');
+    document.getElementById('kick-step-mode').classList.add('hidden');
+    document.getElementById('kick-modal').classList.add('open');
+  }
+
+  function closeModal() {
+    pendingName = null;
+    document.getElementById('kick-modal').classList.remove('open');
+  }
+
+  function applyKick(mode) {
+    if (!pendingName) return;
+    ensurePlayerRecord(pendingName);
+    state.kickStatus[pendingName] = mode;
+
+    // عكس الحالة على مصفوفة اللاعبين إن وُجدت
+    if (Array.isArray(state.players)) {
+      const p = state.players.find(item => item.name === pendingName);
+      if (p) {
+        p.alive = false;
+        p.kickedMode = mode;
+      }
+    }
+
+    // إزالة أي أصوات مسجلة للاعب المطرود
+    if (state.votes && state.votes[pendingName] !== undefined) {
+      state.votes[pendingName] = 0;
+    }
+
+    if (typeof saveState === 'function') saveState();
+    closeModal();
+    refreshAllViews();
+
+    if (typeof checkWinCondition === 'function') checkWinCondition();
+  }
+
+  // تُستدعى عند بدء جولة جديدة لإعادة المطرودين لجولة فقط
+  function releaseRoundKicks() {
+    if (!state.kickStatus) return;
+    Object.keys(state.kickStatus).forEach(name => {
+      if (state.kickStatus[name] === 'round') {
+        state.kickStatus[name] = 'none';
+        if (Array.isArray(state.players)) {
+          const p = state.players.find(item => item.name === name);
+          if (p && p.kickedMode === 'round') {
+            p.alive = true;
+            p.kickedMode = null;
+          }
+        }
+      }
+    });
+    if (typeof saveState === 'function') saveState();
+  }
+
+  // حقن زر الطرد والشارة في قوائم الأسماء واللوحة السرية دون كسر القوائم الحالية
+  function decorateContainers() {
+    const selectors = ['#players-list .player-item', '#master-list .master-row', '#vote-list .vote-row'];
+    selectors.forEach(sel => {
+      document.querySelectorAll(sel).forEach(el => {
+        const nameSpan = el.querySelector('span, strong');
+        if (!nameSpan) return;
+        const rawText = nameSpan.textContent.replace(/^\d+\.\s*/, '').trim();
+        const playerName = (state.names || []).find(n => rawText.includes(n)) || rawText;
+        if (!playerName) return;
+
+        // تحديث الشارة
+        let badge = el.querySelector('.kick-badge');
+        const st = getStatus(playerName);
+        if (st !== 'none') {
+          if (!badge) {
+            badge = document.createElement('span');
+            nameSpan.insertAdjacentElement('afterend', badge);
+          }
+          badge.className = 'kick-badge ' + (st === 'permanent' ? 'perm-ban' : 'round-ban');
+          badge.textContent = st === 'permanent' ? 'مطرود بالكامل' : 'مطرود لجولة';
+        } else if (badge) {
+          badge.remove();
+        }
+
+        // إضافة زر الطرد مرة واحدة فقط
+        if (!el.querySelector('.kick-btn')) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'kick-btn';
+          btn.textContent = 'طرد';
+          btn.addEventListener('click', ev => {
+            ev.stopPropagation();
+            openModal(playerName);
+          });
+          el.appendChild(btn);
+        }
+      });
+    });
+  }
+
+  function refreshAllViews() {
+    decorateContainers();
+    if (typeof renderDayScreen === 'function' && document.getElementById('screen-day')?.classList.contains('active')) {
+      renderDayScreen();
+    }
+    if (typeof renderVoteScreen === 'function' && document.getElementById('screen-vote')?.classList.contains('active')) {
+      renderVoteScreen();
+    }
+  }
+
+  function bindEvents() {
+    document.getElementById('kick-cancel-btn')?.addEventListener('click', closeModal);
+    document.getElementById('kick-mode-cancel-btn')?.addEventListener('click', closeModal);
+    document.getElementById('kick-confirm-btn')?.addEventListener('click', () => {
+      document.getElementById('kick-modal-title').textContent = 'اختر نوع الطرد';
+      document.getElementById('kick-modal-desc').textContent = `حدد مدة الطرد للاعب "${pendingName}":`;
+      document.getElementById('kick-step-confirm').classList.add('hidden');
+      document.getElementById('kick-step-mode').classList.remove('hidden');
+    });
+    document.getElementById('kick-round-btn')?.addEventListener('click', () => applyKick('round'));
+    document.getElementById('kick-perm-btn')?.addEventListener('click', () => applyKick('permanent'));
+
+    // مراقبة أي إعادة رسم للقوائم لإبقاء أزرار وشارات الطرد ظاهرة
+    const observer = new MutationObserver(() => decorateContainers());
+    const appEl = document.getElementById('app');
+    const modalEl = document.getElementById('master-modal');
+    if (appEl) observer.observe(appEl, { childList: true, subtree: true });
+    if (modalEl) observer.observe(modalEl, { childList: true, subtree: true });
+  }
+
+  bindEvents();
+  return { openModal, getStatus, isExcludedFromPlay, badgeHTML, releaseRoundKicks, refreshAllViews };
+})();
     /* Check saved session on boot */
     const saved = loadState();
     if (saved && saved.names && saved.names.length > 0 && saved.screen !== 'screen-hero') {
