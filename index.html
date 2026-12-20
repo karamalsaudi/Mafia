@@ -2545,6 +2545,7 @@ function getAlivePlayers() {
     }
 
     document.getElementById('btn-new-round').addEventListener('click', () => {
+      KickSystem.releaseRoundKicks();
       state.hostName = null;
       state.players = [];
       state.round = 1;
@@ -2554,6 +2555,7 @@ function getAlivePlayers() {
     document.getElementById('btn-reset-all').addEventListener('click', () => {
       localStorage.removeItem(STORAGE_KEY);
       state = defaultState();
+      state.kickStatus = {};
       renderRolesSetup();
       showScreen('screen-hero');
     });
