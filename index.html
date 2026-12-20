@@ -1706,14 +1706,10 @@ const KickSystem = (() => {
     document.getElementById('kick-round-btn')?.addEventListener('click', () => applyKick('round'));
     document.getElementById('kick-perm-btn')?.addEventListener('click', () => applyKick('permanent'));
 
-    // مراقبة أي إعادة رسم للقوائم لإبقاء أزرار وشارات الطرد ظاهرة
-    const observer = new MutationObserver(() => decorateContainers());
-    const appEl = document.getElementById('app');
-    const modalEl = document.getElementById('master-modal');
-    if (appEl) observer.observe(appEl, { childList: true, subtree: true });
-    if (modalEl) observer.observe(modalEl, { childList: true, subtree: true });
+document.getElementById('btn-master')?.addEventListener('click', () => {
+      setTimeout(() => decorateContainers(), 0);
+    });
   }
-
   bindEvents();
   return { openModal, getStatus, isExcludedFromPlay, badgeHTML, releaseRoundKicks, refreshAllViews };
 })();
