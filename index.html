@@ -1231,6 +1231,24 @@
     </div>
   </div>
 
+  <div class="kick-modal-backdrop" id="kick-modal" aria-hidden="true">
+  <div class="kick-modal">
+    <h3 id="kick-modal-title" style="font-size:1.15rem;font-weight:900;color:#fff;margin-bottom:8px;">تأكيد الطرد</h3>
+    <p id="kick-modal-desc" style="font-size:0.9rem;color:var(--text-muted);line-height:1.6;margin-bottom:16px;"></p>
+
+    <div id="kick-step-confirm" class="btn-row">
+      <button class="btn btn-secondary" id="kick-cancel-btn">إلغاء</button>
+      <button class="btn btn-primary" id="kick-confirm-btn">تأكيد الطرد</button>
+    </div>
+
+    <div id="kick-step-mode" class="stack hidden">
+      <button class="btn btn-secondary" id="kick-round-btn">طرد لمدة جولة فقط</button>
+      <button class="btn btn-primary" id="kick-perm-btn">طرد بشكل نهائي</button>
+      <button class="btn btn-ghost" id="kick-mode-cancel-btn">إلغاء</button>
+    </div>
+  </div>
+</div>
+  
   <script>
     /* =========================================
        THREE.JS 3D CINEMATIC MAFIA BACKGROUND
